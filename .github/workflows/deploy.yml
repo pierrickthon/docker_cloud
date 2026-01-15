@@ -1,0 +1,50 @@
+name: CI/CD Pipeline
+
+on:
+  push:
+    branches: [ "main" ]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 18
+      - run: npm install
+      - run: npm test  # Si tu as des tests unitaires, sinon tu peux retirer cette ligne
+
+  build-and-push:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKER_HUB_USERNAME }}
+          password: ${{ secrets.DOCKER_HUB_TOKEN }}
+      - run: docker build -t ${{ secrets.DOCKER_HUB_USERNAME }}/tp-ci-cd:latest .
+      - run: docker push ${{ secrets.DOCKER_HUB_USERNAME }}/tp-ci-cd:latest
+
+  deploy:
+    needs: build-and-push
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: appleboy/ssh-action@v1
+        with:
+          host: ${{ secrets.AZURE_VM_IP }}
+          username: ${{ secrets.AZURE_VM_USERNAME }}
+          key: ${{ secrets.AZURE_VM_SSH_KEY }}
+          script: |
+            docker pull ${{ secrets.DOCKER_HUB_USERNAME }}/tp-ci-cd:latest
+            docker stop tp-ci-cd || true
+            docker rm tp-ci-cd || true
+            docker run -d -p 3000:3000 --name tp-ci-cd ${{ secrets.DOCKER_HUB_USERNAME }}/tp-ci-cd:latest
+
+  verify:
+    needs: deploy
+    runs-on: ubuntu-latest
+    steps:
+      - run: curl -s http://${{ secrets.AZURE_VM_IP }}:3000/health || exit 1
