@@ -13,10 +13,23 @@ jobs:
         with:
           node-version: 18
       - run: npm install
-      - run: npm test  # Si tu as des tests unitaires, sinon tu peux retirer cette ligne
+      - run: npm test  # Exécute les tests unitaires
+
+  e2e-test:
+    needs: test  # Attend que les tests unitaires passent
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 18
+      - run: npm install
+      - run: npm start &  # Démarre l'application en arrière-plan
+      - run: sleep 5  # Attend 5 secondes pour laisser le temps à l'application de démarrer
+      - run: npm run test:e2e  # Exécute les tests E2E
 
   build-and-push:
-    needs: test
+    needs: e2e-test  # Attend que les tests E2E passent
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
